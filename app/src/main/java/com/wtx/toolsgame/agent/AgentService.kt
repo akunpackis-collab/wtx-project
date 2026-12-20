@@ -80,15 +80,16 @@ class AgentService : Service() {
                 activeGame = null
             }
 
-            if (activeGame != null) {
+            val current = activeGame
+            if (current != null) {
                 val m = sampler.sampleLight()
-                val fps = if (tick % 3 == 0) sampler.sampleFps(activeGame) else WtxApp.metrics.value.fps
+                val fps = if (tick % 3 == 0) sampler.sampleFps(current) else WtxApp.metrics.value.fps
                 val net = if (tick % 5 == 0) withContext(Dispatchers.IO) { sampler.sampleNetwork() } else WtxApp.metrics.value.net
                 WtxApp.metrics.value = m.copy(fps = fps, net = net)
 
                 if (!optimizedThisSession) {
                     optimizedThisSession = true
-                    scope.launch { optimizeOnce(device, activeGame) }
+                    scope.launch { optimizeOnce(device, current) }
                 }
                 tick++
                 delay(2_000)

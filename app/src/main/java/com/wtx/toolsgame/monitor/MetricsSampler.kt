@@ -32,6 +32,7 @@ data class NetStats(val pingMs: Int?, val jitterMs: Int?, val lossPercent: Int?)
 class MetricsSampler(private val ctx: Context) {
 
     private var lastCpu: Pair<Long, Long>? = null
+    private var lastCpuLine: String? = null
 
     fun sampleLight(): Metrics {
         val bat = battery()
@@ -55,6 +56,11 @@ class MetricsSampler(private val ctx: Context) {
     /** CPU dari /proc/stat. Di Android 8+ sering diblokir; null bila tidak terbaca. */
     private fun cpu(): Int? {
         val line = runCatching { File("/proc/stat").bufferedReader().use { it.readLine() } }.getOrNull() ?: return null
+        if (com.wtx.toolsgame.core.NativeCore.loaded) {
+            val prevLine = lastCpuLine
+            lastCpuLine = line
+            return prevLine?.let { com.wtx.toolsgame.core.NativeCore.cpu(it, line) }
+        }
         val p = line.trim().split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
         if (p.size < 4) return null
         val idle = p[3] + (p.getOrNull(4) ?: 0)
@@ -124,7 +130,8 @@ class MetricsSampler(private val ctx: Context) {
             ?: list.lines().firstOrNull { it.contains(gamePkg) } ?: return null
         val r = Privileged.exec("dumpsys SurfaceFlinger --latency '${layer.trim()}'")
         if (!r.ok) return null
-        // Baris 1 = refresh period; baris berikutnya: desired, actual-present, frame-ready (ns)
+        com.wtx.toolsgame.core.NativeCore.fps(r.out)?.let { return it }
+        // Cadangan Kotlin bila native tidak tersedia. Baris 1 = refresh period; baris berikutnya: desired, actual-present, frame-ready (ns)
         val ts = r.out.lines().drop(1).mapNotNull { l ->
             val c = l.trim().split(Regex("\\s+"))
             c.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 && it != Long.MAX_VALUE }

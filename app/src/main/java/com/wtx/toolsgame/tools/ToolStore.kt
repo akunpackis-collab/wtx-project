@@ -58,7 +58,8 @@ object ToolStore {
     }
 
     fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        com.wtx.toolsgame.core.NativeCore.sha256(bytes)
+            ?: MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     /** Unduh indeks. Hanya HTTPS. */
     suspend fun fetchIndex(indexUrl: String): List<ToolEntry> = withContext(Dispatchers.IO) {
@@ -103,7 +104,10 @@ object ToolStore {
     fun enabledNames(ctx: Context): List<String> =
         installedIds(ctx).filter { isEnabled(ctx, it) }.map { prefs(ctx).getString("n_$it", it) ?: it }
 
-    fun hasUpdate(ctx: Context, t: ToolEntry): Boolean = (installedVersion(ctx, t.id) ?: return false) < t.version
+    fun hasUpdate(ctx: Context, t: ToolEntry): Boolean {
+        val v = installedVersion(ctx, t.id) ?: return false
+        return v < t.version
+    }
 
     fun exportState(ctx: Context): JSONArray = JSONArray().also { a ->
         installedIds(ctx).forEach { id ->

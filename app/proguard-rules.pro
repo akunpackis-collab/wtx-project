@@ -1,1 +1,2 @@
 -keep class rikka.shizuku.** { *; }
+-keep class com.wtx.toolsgame.core.NativeCore { *; }

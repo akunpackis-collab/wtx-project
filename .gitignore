@@ -8,3 +8,6 @@ local.properties
 *.apk
 *.keystore
 *.jks
+
+app/src/main/jniLibs/
+rust/target/
