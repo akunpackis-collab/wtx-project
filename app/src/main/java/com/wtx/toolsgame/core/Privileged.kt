@@ -2,11 +2,13 @@ package com.wtx.toolsgame.core
 
 import android.content.pm.PackageManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 import rikka.shizuku.Shizuku
-import java.io.BufferedReader
-import java.io.InputStreamReader
 
 enum class AccessMethod { ROOT, SHIZUKU, NONE }
 
@@ -59,7 +61,7 @@ object Privileged {
 
     private suspend fun runShizuku(command: String, timeoutMs: Long): ShellResult {
         // Shizuku.newProcess bersifat private di API 13; dipanggil via refleksi.
-        // Belum diuji di perangkat. Jika gagal, fitur yang bergantung padanya ditandai tidak tersedia.
+        // Belum diuji di perangkat. Jika gagal, fitur yang bergantung padanya dilewati.
         return runCatching {
             val m = Shizuku::class.java.getDeclaredMethod(
                 "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java
@@ -74,15 +76,16 @@ object Privileged {
         runCatching { collect(ProcessBuilder(*argv).start(), m, timeoutMs) }
             .getOrElse { ShellResult(false, "", it.message.orEmpty(), m) }
 
-    private suspend fun collect(p: Process, m: AccessMethod, timeoutMs: Long): ShellResult {
-        val r = withTimeoutOrNull(timeoutMs) {
-            withContext(Dispatchers.IO) {
-                val out = BufferedReader(InputStreamReader(p.inputStream)).readText()
-                val err = BufferedReader(InputStreamReader(p.errorStream)).readText()
-                ShellResult(p.waitFor() == 0, out.trim(), err.trim(), m)
-            }
-        }
-        if (r == null) p.destroy()
-        return r ?: ShellResult(false, "", "timeout", m)
+    /** Membaca stdout/stderr secara paralel; watchdog menghentikan proses bila melewati batas waktu. */
+    private suspend fun collect(p: Process, m: AccessMethod, timeoutMs: Long): ShellResult = coroutineScope {
+        val timedOut = AtomicBoolean(false)
+        val watchdog = launch { delay(timeoutMs); timedOut.set(true); p.destroyForcibly() }
+        val errJob = async(Dispatchers.IO) { runCatching { p.errorStream.bufferedReader().readText() }.getOrDefault("") }
+        val out = withContext(Dispatchers.IO) { runCatching { p.inputStream.bufferedReader().readText() }.getOrDefault("") }
+        val err = errJob.await()
+        val code = withContext(Dispatchers.IO) { runCatching { p.waitFor() }.getOrDefault(-1) }
+        watchdog.cancel()
+        if (timedOut.get()) ShellResult(false, out.trim(), "timeout", m)
+        else ShellResult(code == 0, out.trim(), err.trim(), m)
     }
 }
