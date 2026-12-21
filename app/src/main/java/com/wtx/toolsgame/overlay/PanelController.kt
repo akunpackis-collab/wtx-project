@@ -43,8 +43,9 @@ class PanelController(base: Context) {
 
     private var handle: View? = null
     private var panel: View? = null
-    private var onRight = true
-    private var yPos = (160 * dp).toInt()
+    private val prefs = base.getSharedPreferences("wtx_panel", Context.MODE_PRIVATE)
+    private var onRight = prefs.getBoolean("right", false) // default kiri, seperti Game Turbo
+    private var yPos = prefs.getInt("y", (160 * dp).toInt())
     private var infoUpdater: (() -> Unit)? = null
 
     private val bg = Color.parseColor("#F2121418")
@@ -87,35 +88,51 @@ class PanelController(base: Context) {
     )
 
     // ---------- handle ----------
+    /**
+     * Area sentuh 28dp (batang yang terlihat 6dp) agar mudah dipegang.
+     * Ketuk = buka panel. Seret = pindahkan; seret melewati tengah layar = pindah sisi kiri/kanan.
+     */
     private fun addHandle() {
-        val v = View(ctx).apply { background = rounded(Color.parseColor("#CC7AA2F7"), 3f) }
-        val params = overlayParams(px(6f), px(56f), 0).apply {
+        val hitW = px(28f)
+        val bar = View(ctx).apply { background = rounded(Color.parseColor("#CC7AA2F7"), 3f) }
+        fun barGravity() = Gravity.CENTER_VERTICAL or (if (onRight) Gravity.END else Gravity.START)
+        val v = FrameLayout(ctx)
+        v.addView(bar, FrameLayout.LayoutParams(px(6f), px(56f), barGravity()))
+
+        val params = overlayParams(hitW, px(72f), 0).apply {
             gravity = Gravity.TOP or (if (onRight) Gravity.END else Gravity.START)
             y = yPos
         }
+        var downX = 0f
         var downY = 0f
         var startY = 0
         var moved = false
         v.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { downY = e.rawY; startY = params.y; moved = false }
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startY = params.y; moved = false }
                 MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
                     val dy = e.rawY - downY
-                    if (abs(dy) > 8 * dp) moved = true
+                    if (abs(dx) > 8 * dp || abs(dy) > 8 * dp) moved = true
                     if (moved) {
-                        val maxY = ctx.resources.displayMetrics.heightPixels - px(56f)
-                        params.y = (startY + dy).toInt().coerceIn(0, maxY)
+                        val dm = ctx.resources.displayMetrics
+                        params.y = (startY + dy).toInt().coerceIn(0, dm.heightPixels - px(72f))
                         yPos = params.y
-                        val mid = ctx.resources.displayMetrics.widthPixels / 2
-                        val right = e.rawX > mid
-                        if (right != onRight && abs(e.rawX - mid) > 40 * dp) {
+                        val mid = dm.widthPixels / 2f
+                        val right = if (onRight) e.rawX > mid - 40 * dp else e.rawX > mid + 40 * dp
+                        if (right != onRight) {
                             onRight = right
                             params.gravity = Gravity.TOP or (if (onRight) Gravity.END else Gravity.START)
+                            (bar.layoutParams as FrameLayout.LayoutParams).gravity = barGravity()
+                            bar.requestLayout()
                         }
                         runCatching { wm.updateViewLayout(v, params) }
                     }
                 }
-                MotionEvent.ACTION_UP -> if (!moved) openPanel()
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) openPanel()
+                    else prefs.edit().putBoolean("right", onRight).putInt("y", yPos).apply()
+                }
             }
             true
         }
