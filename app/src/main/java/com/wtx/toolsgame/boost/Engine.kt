@@ -254,7 +254,8 @@ class Engine(private val ctx: Context, private val scope: CoroutineScope) {
         return !now
     }
 
-    suspend fun cleanRamNow(): String = booster.boost(game ?: "").also { note(game ?: "", it) }
+    suspend fun cleanRamNow(): String =
+        booster.boost(game ?: "") { WtxApp.boostStatus.value = it }.also { note(game ?: "", it) }
     suspend fun cleanCacheNow(): String = booster.autoCache(game ?: "", GameStore.excluded(ctx)).also { note(game ?: "", it) }
 
     // ---------------- rehat ----------------
