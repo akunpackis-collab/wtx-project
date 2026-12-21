@@ -103,7 +103,7 @@ class Booster(private val ctx: Context) {
 
         /**
          * File yang dihapus hanya yang jelas sampah, di luar folder Android/ (data aplikasi):
-         * *.tmp/*.temp >1 hari, *.log >7 hari, berkas thumbnail (.thumbdata*, folder .thumbnails).
+         * berkas .tmp dan .temp (>1 hari), berkas .log (>7 hari), serta thumbnail (.thumbdata dan folder .thumbnails).
          * Foto, video, dokumen, unduhan, dan folder kosong tidak disentuh.
          */
         private val JUNK_COMMANDS = listOf(
