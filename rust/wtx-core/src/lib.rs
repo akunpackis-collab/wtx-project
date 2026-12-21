@@ -1,6 +1,8 @@
 //! Logika inti WTX tanpa dependensi: parser metrik dan SHA-256.
 //! Semua fungsi murni sehingga bisa diuji di host (`cargo test`).
 
+pub mod policy;
+
 /// Hitungan jiffies CPU dari baris pertama `/proc/stat`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CpuTimes {

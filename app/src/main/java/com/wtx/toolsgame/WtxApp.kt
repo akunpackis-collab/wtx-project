@@ -9,14 +9,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class WtxApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel("boost", "WTX Boost", NotificationManager.IMPORTANCE_MIN))
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("boost", "WTX Boost", NotificationManager.IMPORTANCE_MIN))
+        nm.createNotificationChannel(NotificationChannel("alert", "Peringatan suhu & rehat", NotificationManager.IMPORTANCE_HIGH))
     }
 
     companion object {
-        /** Metrik terbaru dari sesi game; dibaca panel melayang. */
         val metrics = MutableStateFlow(Metrics())
-        /** Status boost terakhir (teks singkat untuk panel). */
         val boostStatus = MutableStateFlow("Menunggu game dibuka")
     }
 }
