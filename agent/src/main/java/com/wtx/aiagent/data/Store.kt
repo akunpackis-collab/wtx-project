@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
 
 /** Penyimpanan lokal: provider, percakapan, pengaturan. Tulis file secara atomik. */
 object Store {
@@ -99,8 +100,12 @@ object Store {
         return JSONObject().put("id", c.id).put("title", c.title).put("updated", c.updated).put("msgs", arr).toString()
     }
 
-    @Synchronized
-    fun saveSnapshot(id: String, json: String) = write(File(convDir(), "$id.json"), json)
+    private val writer = Executors.newSingleThreadExecutor()
+
+    /** Satu thread penulis: urutan simpan terjaga dan tetap selesai walau Activity ditutup. */
+    fun saveLater(id: String, json: String) = writer.execute {
+        runCatching { write(File(convDir(), "$id.json"), json) }
+    }
 
     fun load(id: String): Conversation? {
         val f = File(convDir(), "$id.json")

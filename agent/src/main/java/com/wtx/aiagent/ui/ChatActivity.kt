@@ -21,7 +21,6 @@ import com.wtx.aiagent.data.Kind
 import com.wtx.aiagent.data.Msg
 import com.wtx.aiagent.data.Store
 import com.wtx.aiagent.net.ApiException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -33,7 +32,6 @@ import kotlin.coroutines.cancellation.CancellationException
 
 class ChatActivity : Activity(), RunSink {
     private val scope = MainScope()
-    private val io = CoroutineScope(Dispatchers.IO) // penyimpanan tetap selesai walau Activity ditutup
     private val handler = Handler(Looper.getMainLooper())
     private val pending = AtomicBoolean(false)
 
@@ -73,6 +71,10 @@ class ChatActivity : Activity(), RunSink {
             layoutManager = LinearLayoutManager(context)
             this.adapter = this@ChatActivity.adapter
             (itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false // tanpa kedip saat stream
+        }
+        // Saat keyboard muncul daftar mengecil; geser agar pesan terbawah tetap terlihat.
+        list.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
+            if (bottom < oldBottom) list.post { list.scrollBy(0, oldBottom - bottom) }
         }
         root.addView(list, Ui.lp(this, Ui.MATCH, 0, weight = 1f))
 
@@ -178,7 +180,7 @@ class ChatActivity : Activity(), RunSink {
         val id = data?.getStringExtra("id")
         if (requestCode == 1 && resultCode == RESULT_OK && id != null) {
             Store.load(id)?.let { show(it) }
-        } else if (Store.load(conv.id) == null && conv.msgs.isNotEmpty()) {
+        } else if (conv.msgs.isNotEmpty() && Store.lastConversation != conv.id) {
             show(Conversation()) // percakapan aktif dihapus dari riwayat
         }
     }
@@ -212,7 +214,7 @@ class ChatActivity : Activity(), RunSink {
         val id = conv.id
         val json = Store.snapshot(conv)
         Store.lastConversation = id
-        io.launch { Store.saveSnapshot(id, json) }
+        Store.saveLater(id, json)
     }
 
     // ---- daftar ----
