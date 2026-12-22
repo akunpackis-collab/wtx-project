@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "WTXToolsGame"
-include(":app")
+include(":app", ":agent")

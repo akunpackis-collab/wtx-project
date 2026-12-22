@@ -11,3 +11,4 @@ local.properties
 
 app/src/main/jniLibs/
 rust/target/
+agent/src/main/jniLibs/

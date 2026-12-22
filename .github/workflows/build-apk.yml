@@ -31,7 +31,8 @@ jobs:
           workspaces: rust
 
       - name: Rust unit tests (core)
-        run: cargo test --manifest-path rust/wtx-core/Cargo.toml
+        run: |
+          cargo test --manifest-path rust/Cargo.toml -p wtx-core -p agent-core
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
@@ -42,22 +43,29 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}"
           echo "NDK: $ANDROID_NDK_HOME"
           cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release -p wtx-jni
-          ls -la ../app/src/main/jniLibs/*
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../agent/src/main/jniLibs build --release -p agent-jni
+          ls -la ../app/src/main/jniLibs/* ../agent/src/main/jniLibs/*
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
 
-      - name: Build debug APK
+      - name: Build debug APKs
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
-          gradle :app:assembleDebug --stacktrace
+          gradle :app:assembleDebug :agent:assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: WTXToolsGame-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WTXAIAgent-debug-apk
+          path: agent/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Publish release (latest debug APK)
@@ -66,9 +74,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/*.apk WTXToolsGame-debug.apk
+          cp agent/build/outputs/apk/debug/*.apk WTXAIAgent-debug.apk
           sha256sum WTXToolsGame-debug.apk | tee WTXToolsGame-debug.apk.sha256
+          sha256sum WTXAIAgent-debug.apk | tee WTXAIAgent-debug.apk.sha256
           gh release delete latest --cleanup-tag -y || true
           gh release create latest WTXToolsGame-debug.apk WTXToolsGame-debug.apk.sha256 \
+            WTXAIAgent-debug.apk WTXAIAgent-debug.apk.sha256 \
             --prerelease --target "$GITHUB_SHA" \
-            --title "WTX Tools Game (debug build ${GITHUB_SHA::7})" \
-            --notes "Debug build otomatis dari commit ${GITHUB_SHA::7}. Belum diuji di perangkat. Butuh Android 10+. Verifikasi dengan file .sha256."
+            --title "WTX debug build ${GITHUB_SHA::7}" \
+            --notes "Debug build otomatis dari commit ${GITHUB_SHA::7}: WTX Tools Game (Android 10+) dan WTX AI Agent (Android 8+). Belum diuji di perangkat. Verifikasi dengan file .sha256."

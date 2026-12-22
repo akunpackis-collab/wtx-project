@@ -1,5 +1,5 @@
 [workspace]
-members = ["wtx-core", "wtx-jni"]
+members = ["wtx-core", "wtx-jni", "agent-core", "agent-jni"]
 resolver = "2"
 
 [profile.release]

@@ -23,3 +23,15 @@ Game booster otomatis untuk Android 10+ (Kotlin + inti Rust). Tanpa akun, tanpa 
 
 ## Status
 Build debug lulus di GitHub Actions. **Belum diuji di perangkat.** Yang paling mungkin bermasalah: akses Shizuku (refleksi), FPS dari SurfaceFlinger, baca CPU/GPU (sering diblokir Android), `pm trim-caches`, dan start layanan setelah boot di Android 12+.
+
+## WTX AI Agent (modul `:agent`)
+
+Aplikasi chat + agent terpisah (package `com.wtx.aiagent`, Android 8+, arm64/armv7).
+
+- **Protokol:** OpenAI-compatible (`/chat/completions`), Anthropic (`/messages`), Google Gemini (`streamGenerateContent`). Layanan lain bisa dipakai bila kompatibel dengan salah satunya.
+- **Endpoint kustom:** base URL atau URL lengkap, header tambahan (`{key}` diganti API key).
+- **Agent:** waktu, kalkulator, catatan lokal, dan HTTP GET (mati secara bawaan; alamat lokal/privat diblokir).
+- **Keamanan:** API key dienkripsi dengan AndroidKeyStore. HTTP tanpa TLS diizinkan untuk server lokal; jangan kirim API key lewat `http://` ke jaringan yang tidak dipercaya.
+- **Inti Rust:** `rust/agent-core` (SSE, decoder, JSON, kalkulator) dengan tes unit; jembatan di `rust/agent-jni`.
+
+Belum ada: lampiran gambar/file, tabel Markdown, `thoughtSignature` Gemini (model Gemini yang mewajibkannya bisa menolak pemanggilan alat).
