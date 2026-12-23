@@ -31,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk GameBooster-v13.apk
-          gh release create "game-booster-v13-${{ github.run_number }}" GameBooster-v13.apk \
-            --target "${{ github.sha }}" --title "Game Booster v13 (build ${{ github.run_number }})" \
-            --notes "APK Game Booster v13 (belum diuji di HP). Pasang Shizuku dulu, lihat game-booster/README.md."
+          cp build/app/outputs/flutter-apk/app-release.apk GameBooster-v13.1.apk
+          gh release create "game-booster-v13.1-${{ github.run_number }}" GameBooster-v13.1.apk \
+            --target "${{ github.sha }}" --title "Game Booster v13.1 (build ${{ github.run_number }})" \
+            --notes "APK Game Booster v13.1 (belum diuji di HP). Pasang Shizuku dulu, lihat game-booster/README.md."
