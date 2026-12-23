@@ -3,6 +3,8 @@ on:
   push:
     branches: [game-booster]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,3 +27,11 @@ jobs:
         with:
           name: game-booster-apk
           path: game-booster/build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk GameBooster-v13.apk
+          gh release create "game-booster-v13-${{ github.run_number }}" GameBooster-v13.apk \
+            --target "${{ github.sha }}" --title "Game Booster v13 (build ${{ github.run_number }})" \
+            --notes "APK Game Booster v13 (belum diuji di HP). Pasang Shizuku dulu, lihat game-booster/README.md."
