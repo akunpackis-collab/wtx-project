@@ -281,6 +281,17 @@ class Booster(private val context: Context, private val exec: (String) -> String
         exec("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$file")
     }
 
+    /** Wi-Fi, Bluetooth, dan status rekam dalam satu panggilan shell. */
+    fun states(): Triple<Boolean, Boolean, Boolean> {
+        val lines = exec(
+            "settings get global wifi_on; settings get global bluetooth_on; pidof screenrecord; echo END"
+        ).lines().map { it.trim() }
+        val wifi = lines.getOrNull(0)?.let { it != "0" && it != "null" } ?: false
+        val bluetooth = lines.getOrNull(1) == "1"
+        val recording = lines.getOrNull(2)?.let { it.isNotEmpty() && it != "END" } ?: false
+        return Triple(wifi, bluetooth, recording)
+    }
+
     fun wifiOn() = exec("settings get global wifi_on").let { it != "0" && it != "null" }
 
     fun bluetoothOn() = exec("settings get global bluetooth_on") == "1"

@@ -188,9 +188,7 @@ class BoosterService : Service() {
     }
 
     private fun refreshStates() {
-        val wifi = booster.wifiOn()
-        val bluetooth = booster.bluetoothOn()
-        val recording = booster.isRecording()
+        val (wifi, bluetooth, recording) = booster.states()
         main.post {
             val changed = wifi != panel.wifiOn || bluetooth != panel.bluetoothOn ||
                 recording != panel.recording
@@ -246,7 +244,7 @@ class BoosterService : Service() {
         checkBreak()
         checkBattery()
         guardRam()
-        if (ticks % 3 == 0 && panel.isOpen) {
+        if (ticks % 4 == 0 && panel.isOpen) {
             background {
                 val value = booster.ping()
                 main.post { panel.ping = value }
@@ -365,6 +363,8 @@ class BoosterService : Service() {
             fps.stop()
             return
         }
+        // Baca tiap 2 detik: dumpsys SurfaceFlinger cukup berat untuk dipanggil terus.
+        if (ticks % 2 != 0) return
         val value = fps.read(game)
         if (value != null) {
             fpsSum += value
@@ -373,9 +373,9 @@ class BoosterService : Service() {
         main.post { panel.fps = value }
     }
 
-    /** CPU dibaca tiap 2 detik, hanya saat angkanya terlihat. */
+    /** CPU dibaca tiap 3 detik, hanya saat angkanya terlihat. */
     private fun updateCpu() {
-        if (ticks % 2 != 0 || (!panel.isOpen && !booster.flag("mini"))) return
+        if (ticks % 3 != 0 || (!panel.isOpen && !booster.flag("mini"))) return
         val value = booster.cpuPercent()
         main.post { panel.cpu = value }
     }

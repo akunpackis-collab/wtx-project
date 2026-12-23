@@ -13,8 +13,8 @@ class FpsReader(private val exec: (String) -> String) {
             running = true
             return null
         }
-        val dump = exec("dumpsys SurfaceFlinger --timestats -dump")
-        exec("dumpsys SurfaceFlinger --timestats -clear")
+        // Satu proses shell saja (dump lalu clear), bukan dua.
+        val dump = exec("dumpsys SurfaceFlinger --timestats -dump; dumpsys SurfaceFlinger --timestats -clear")
         return parse(dump, pkg)
     }
 

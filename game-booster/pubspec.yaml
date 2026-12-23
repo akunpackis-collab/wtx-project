@@ -1,7 +1,7 @@
 name: game_booster
 description: Game booster tanpa layar utama, memakai Shizuku.
 publish_to: none
-version: 13.0.0+14
+version: 13.1.0+15
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

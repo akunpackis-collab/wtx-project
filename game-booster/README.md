@@ -48,6 +48,12 @@ Setelah reboot, Shizuku harus dimulai lagi. Di Xiaomi/POCO aktifkan juga
 - Jitter dan packet loss dari 20 sampel ping terakhir.
 - Alarm baterai (<=15% dan tidak mengisi). Adaptive battery off (jika HP punya).
 
+## Ringan
+- Rust tidak dipakai: bagian yang berat adalah memanggil perintah shell (dumpsys, settings),
+  bukan bahasa pemrogramannya. Jadi yang dikurangi adalah jumlah panggilan:
+  FPS tiap 2 detik dengan satu proses (bukan tiga per detik), CPU tiap 3 detik,
+  ping dan status Wi-Fi/Bluetooth/rekam tiap 4 detik, semuanya hanya saat panel/mini terlihat.
+
 ## Yang perlu diketahui
 - Tutup paksa: app yang dihentikan tidak mengirim notifikasi/alarm sampai dibuka lagi. App yang tampil,
   punya foreground service, dipakai 5 menit terakhir, dan daftar pengecualian dilewati. Jika status tidak terbaca,
