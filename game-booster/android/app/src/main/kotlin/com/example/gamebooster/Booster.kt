@@ -73,13 +73,7 @@ class Booster(private val context: Context, private val exec: (String) -> String
             put("system", "peak_refresh_rate", "${device.maxHz}.0")
             put("system", "min_refresh_rate", "${device.maxHz}.0")
         }
-        if (flag("brightness")) {
-            put("system", "screen_brightness_mode", "0")
-            if (brightness >= 0) put("system", "screen_brightness", "$brightness")
-        }
         if (flag("popup")) put("global", "heads_up_notifications_enabled", "0")
-        if (flag("rotation")) put("system", "accelerometer_rotation", "0")
-        if (flag("awake")) put("system", "screen_off_timeout", "1800000")
         if (flag("dnd") && exec("settings get global zen_mode") == "0") {
             backup.edit().putBoolean("dnd", true).commit()
             exec("cmd notification set_dnd priority")
@@ -100,11 +94,8 @@ class Booster(private val context: Context, private val exec: (String) -> String
                 backup.edit().putBoolean("wifill", true).commit()
                 exec("cmd wifi force-low-latency-mode enabled")
             }
-            if (flag("haptic") && Caps.haptic) put("system", "haptic_feedback_enabled", "0")
-            if (flag("touchsound") && Caps.touchSounds) put("system", "sound_effects_enabled", "0")
             if (flag("lowpower") && Caps.powerSaver) put("global", "low_power", "0")
             if (flag("adaptive") && Caps.adaptiveBattery) put("global", "adaptive_battery_management_enabled", "0")
-            if (flag("night") && Caps.nightLight) put("secure", "night_display_activated", "0")
         }
         if (flag("scan")) {
             put("global", "wifi_scan_always_enabled", "0")
@@ -171,8 +162,12 @@ class Booster(private val context: Context, private val exec: (String) -> String
     }
 
     private fun put(namespace: String, name: String, value: String) {
-        val old = exec("settings get $namespace $name")
-        backup.edit().putString("set:$namespace:$name", old).commit()
+        // Simpan nilai asli hanya sekali. Jika apply() dipanggil lagi, nilai yang sudah kita ubah
+        // tidak boleh menimpa cadangan, kalau tidak setelan tidak akan pernah kembali ke semula.
+        val key = "set:$namespace:$name"
+        if (!backup.contains(key)) {
+            backup.edit().putString(key, exec("settings get $namespace $name")).commit()
+        }
         exec("settings put $namespace $name $value")
     }
 
@@ -255,57 +250,6 @@ class Booster(private val context: Context, private val exec: (String) -> String
         return before?.let { Parsers.cpuPercent(it, now) }
     }
 
-    fun screenshot(): Boolean {
-        val file = "$SHOTS/shot_${System.currentTimeMillis()}.png"
-        val ok = exec("mkdir -p $SHOTS && screencap -p $file && echo OK").endsWith("OK")
-        if (ok) scan(file)
-        return ok
-    }
-
-    fun isRecording() = exec("pidof screenrecord").isNotBlank()
-
-    fun startRecording() {
-        val file = "$SHOTS/rec_${System.currentTimeMillis()}.mp4"
-        prefs.edit().putString("recording", file).apply()
-        exec("mkdir -p $SHOTS; screenrecord --time-limit 180 $file >/dev/null 2>&1 &")
-    }
-
-    fun stopRecording() {
-        val file = prefs.getString("recording", null) ?: return
-        exec("pkill -2 -x screenrecord; sleep 1")
-        scan(file)
-        prefs.edit().remove("recording").apply()
-    }
-
-    private fun scan(file: String) {
-        exec("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$file")
-    }
-
-    /** Wi-Fi, Bluetooth, dan status rekam dalam satu panggilan shell. */
-    fun states(): Triple<Boolean, Boolean, Boolean> {
-        val lines = exec(
-            "settings get global wifi_on; settings get global bluetooth_on; pidof screenrecord; echo END"
-        ).lines().map { it.trim() }
-        val wifi = lines.getOrNull(0)?.let { it != "0" && it != "null" } ?: false
-        val bluetooth = lines.getOrNull(1) == "1"
-        val recording = lines.getOrNull(2)?.let { it.isNotEmpty() && it != "END" } ?: false
-        return Triple(wifi, bluetooth, recording)
-    }
-
-    fun wifiOn() = exec("settings get global wifi_on").let { it != "0" && it != "null" }
-
-    fun bluetoothOn() = exec("settings get global bluetooth_on") == "1"
-
-    fun setWifi(on: Boolean) {
-        exec("svc wifi ${if (on) "enable" else "disable"}")
-    }
-
-    fun setBluetooth(on: Boolean) {
-        val action = if (on) "enable" else "disable"
-        if (Build.VERSION.SDK_INT >= 31) exec("cmd bluetooth_manager $action")
-        else exec("svc bluetooth $action")
-    }
-
     var pingHost: String
         get() = prefs.getString("host", "1.1.1.1")!!
         set(value) = prefs.edit().putString("host", value).apply()
@@ -320,9 +264,8 @@ class Booster(private val context: Context, private val exec: (String) -> String
         const val SHIZUKU = "moe.shizuku.privileged.api"
         val HOST = Regex("[A-Za-z0-9][A-Za-z0-9.-]{0,200}")
         val DEFAULT_KEEP = setOf("com.whatsapp", "com.whatsapp.w4b")
-        private const val SHOTS = "/sdcard/Pictures/GameBooster"
         private val DEFAULT_ON = setOf(
-            "brightness", "dnd", "heat", "profile", "priority", "pingboost", "cache", "kill", "anim", "driver", "wifill", "hz", "lowbat", "dexopt", "ramguard",
+            "dnd", "profile", "priority", "pingboost", "cache", "kill", "anim", "driver", "wifill", "hz", "dexopt", "ramguard",
         )
         private val PACKAGE = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
         private val SAFE = Regex("[A-Za-z0-9_.,:=-]+")

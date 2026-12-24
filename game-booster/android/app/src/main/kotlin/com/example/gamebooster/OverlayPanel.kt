@@ -40,10 +40,6 @@ import kotlin.math.abs
 /** Hal yang dikerjakan service atas permintaan panel. */
 interface PanelActions {
     fun changed()
-    fun screenshot()
-    fun toggleRecording()
-    fun toggleWifi()
-    fun toggleBluetooth()
     fun open(page: String)
     fun stop()
     fun cleanRam()
@@ -77,21 +73,14 @@ class OverlayPanel(
             pingSamples.addLast(value)
             if (pingSamples.size > 20) pingSamples.removeFirst()
         }
-    var wifiOn = false
-    var bluetoothOn = false
-    var recording = false
     var gameModeStatus = "-"
     var game: String? = null
-    var category: Category = Category.GENERAL
 
     private val device = booster.device
     private val windows = context.getSystemService(WindowManager::class.java)
-    private val audio = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var handle: View? = null
     private val wings = mutableListOf<View>()
-    private var crosshair: View? = null
-    private var filter: View? = null
     private var mini: TextView? = null
     private var live: (() -> Unit)? = null
     private var tab = 0
@@ -99,8 +88,6 @@ class OverlayPanel(
     private var gridY = 0
     private var bodyRefresh: (() -> Unit)? = null
     private val pingSamples = ArrayDeque<Int?>()
-    private var storageAt = 0L
-    private var storageValue = 0L
 
     val isShown get() = handle != null || wings.isNotEmpty()
 
@@ -123,17 +110,8 @@ class OverlayPanel(
 
     fun hide() {
         removeMain()
-        crosshair?.let { windows.removeView(it) }
-        filter?.let { windows.removeView(it) }
         mini?.let { windows.removeView(it) }
-        crosshair = null
-        filter = null
         mini = null
-    }
-
-    /** Perbarui tombol setelah status Wi-Fi/Bluetooth/rekam berubah. */
-    fun refresh() {
-        if (isOpen && tab == 1) bodyRefresh?.invoke()
     }
 
     private fun removeMain() {
@@ -152,31 +130,30 @@ class OverlayPanel(
 
     private fun showHandle() {
         removeMain()
-        var startY = 0f
-        val bar = android.graphics.drawable.InsetDrawable(box(RED, 4), 0, dp(9), 0, dp(9))
+        var startX = 0f
+        val bar = android.graphics.drawable.InsetDrawable(box(RED, 4), dp(9), 0, dp(9), 0)
         val strip = View(context).apply {
             background = bar
             alpha = 0.7f
-            contentDescription = "Geser ke atas dari bawah untuk membuka panel Game Booster"
+            contentDescription = "Geser ke kanan dari tepi kiri untuk membuka panel Game Booster"
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> startY = event.rawY
+                    MotionEvent.ACTION_DOWN -> startX = event.rawX
                     MotionEvent.ACTION_UP -> {
-                        val moved = startY - event.rawY
+                        val moved = event.rawX - startX
                         if (moved > dp(20) || abs(moved) < dp(6)) showPanel(true)
                     }
                 }
                 true
             }
-            // Agar geseran tidak diambil gestur sistem Android.
+            // Agar geseran dari tepi tidak diambil gestur "kembali" Android.
             if (Build.VERSION.SDK_INT >= 29) {
                 addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                     v.systemGestureExclusionRects = listOf(Rect(0, 0, v.width, v.height))
                 }
             }
         }
-        // Sedikit di atas area gestur navigasi supaya tidak bentrok dengan gestur "home".
-        add(strip, dp(160), dp(26), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, dp(26))
+        add(strip, dp(28), dp(130), Gravity.START or Gravity.CENTER_VERTICAL)
         handle = strip
     }
 
@@ -189,7 +166,7 @@ class OverlayPanel(
         val rightWidth = minOf(dp(348), screen.widthPixels - leftWidth)
 
         if (landscape) addWing(leftWing(), leftWidth, height, Gravity.START, animate)
-        addWing(rightWing(landscape), rightWidth, height, Gravity.END, animate)
+        addWing(rightWing(landscape), rightWidth, height, if (landscape) Gravity.END else Gravity.START, animate)
         isOpen = true
         handler.post(ticker)
     }
@@ -217,7 +194,7 @@ class OverlayPanel(
         val gauge = Gauge(context, !device.lowEnd)
         column.addView(gauge, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val values = listOf("RAM", "BAT", "SUHU", "PING", "CPU", "DISK", "JITTER", "LOSS").map { name ->
+        val values = listOf("RAM", "BAT", "SUHU", "PING", "CPU", "FPS", "JITTER", "LOSS").map { name ->
             val cell = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = AngledBox(CARD, EDGE, dp(5).toFloat(), dp(1).toFloat())
@@ -248,7 +225,7 @@ class OverlayPanel(
             values[2].second.text = "%.0f°".format(temperature())
             values[3].second.text = ping?.let { "${it}ms" } ?: "--"
             values[4].second.text = cpu?.let { "$it%" } ?: "--"
-            values[5].second.text = "${storagePercent()}%"
+            values[5].second.text = fps?.let { "%.0f".format(it) } ?: "--"
             values[6].second.text = jitterMs()?.let { "${it}ms" } ?: "--"
             values[7].second.text = lossPercent()?.let { "$it%" } ?: "--"
         }
@@ -262,10 +239,7 @@ class OverlayPanel(
             gravity = Gravity.CENTER
         }
         val railTiles = mutableListOf<LinearLayout>()
-        listOf(
-            "TURBO" to R.drawable.ic_bolt, "ALAT" to R.drawable.ic_aim,
-            "LAYAR" to R.drawable.ic_sun, "SISTEM" to R.drawable.ic_gpu,
-        ).forEachIndexed { index, (name, icon) ->
+        listOf("TURBO" to R.drawable.ic_bolt, "SISTEM" to R.drawable.ic_gpu).forEachIndexed { index, (name, icon) ->
             val item = tile(icon, name, tab == index) {
                 if (tab != index) {
                     tab = index
@@ -311,12 +285,7 @@ class OverlayPanel(
         val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         bodyRefresh = {
             content.removeAllViews()
-            when (tab) {
-                0 -> turboTab(content)
-                1 -> toolsTab(content)
-                2 -> screenTab(content)
-                else -> systemTab(content)
-            }
+            if (tab == 0) turboTab(content) else systemTab(content)
         }
         bodyRefresh?.invoke()
         body.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -360,6 +329,7 @@ class OverlayPanel(
             toggle(R.drawable.ic_user, "Profil game", "profile"),
             toggle(R.drawable.ic_rocket, "Jaga RAM", "ramguard"),
             toggle(R.drawable.ic_gpu, "Optimasi game", "dexopt"),
+            tile(R.drawable.ic_broom, "Kecualikan", false) { actions.open(ToolsActivity.EXCLUDE) },
         ).also { list ->
             if (device.maxHz > 60) list.add(toggle(R.drawable.ic_hz, "Kunci ${device.maxHz}Hz", "hz"))
             list.add(tile(R.drawable.ic_rocket, "RAM Boost", false) { actions.cleanRam() })
@@ -370,18 +340,17 @@ class OverlayPanel(
 
     /** Hanya setelan yang benar-benar didukung HP ini yang ditampilkan. */
     private fun systemTab(parent: LinearLayout) {
-        val items = mutableListOf(
+        val items = mutableListOf<View>(
             toggle(R.drawable.ic_hz, "Animasi 0", "anim"),
+            toggle(R.drawable.ic_mute, "Senyap", "dnd"),
+            toggle(R.drawable.ic_pop, "Blok popup", "popup"),
             toggle(R.drawable.ic_wifi, "Scan off", "scan"),
         )
         if (Caps.ready) {
             if (Caps.gpuDriver) items.add(toggle(R.drawable.ic_gpu, "Driver GPU", "driver"))
             if (Caps.wifiLowLatency) items.add(toggle(R.drawable.ic_wifi, "Wi-Fi cepat", "wifill"))
-            if (Caps.haptic) items.add(toggle(R.drawable.ic_haptic, "Getar off", "haptic"))
-            if (Caps.touchSounds) items.add(toggle(R.drawable.ic_sound, "Suara sentuh", "touchsound"))
             if (Caps.powerSaver) items.add(toggle(R.drawable.ic_batt, "Hemat daya off", "lowpower"))
             if (Caps.adaptiveBattery) items.add(toggle(R.drawable.ic_batt, "Adaptif off", "adaptive"))
-            if (Caps.nightLight) items.add(toggle(R.drawable.ic_night, "Night light off", "night"))
         }
         grid(parent, items)
         parent.addView(text(
@@ -391,84 +360,8 @@ class OverlayPanel(
         ))
     }
 
-    private fun toolsTab(parent: LinearLayout) {
-        val items = mutableListOf<View>(
-            tile(R.drawable.ic_cam, "Screenshot", false) { actions.screenshot() },
-            tile(R.drawable.ic_rec, if (recording) "Stop rekam" else "Rekam", recording) {
-                actions.toggleRecording()
-            },
-            toggle(R.drawable.ic_mute, "Senyap", "dnd"),
-            toggle(R.drawable.ic_pop, "Blok popup", "popup"),
-            toggle(R.drawable.ic_heat, "Suhu ${booster.prefs.getInt("heat_limit", 43)}°", "heat") {
-                cycle("heat_limit", listOf(40, 43, 45), 43)
-            },
-            toggle(R.drawable.ic_batt, "Alarm baterai", "lowbat"),
-            toggle(R.drawable.ic_time, "Rehat ${booster.prefs.getInt("break_min", 60)}m", "break") {
-                cycle("break_min", listOf(30, 60, 90), 60)
-            },
-            tile(R.drawable.ic_hist, "Riwayat", false) { actions.open(ToolsActivity.HISTORY) },
-        )
-        // Crosshair hanya untuk game FPS.
-        if (category == Category.FPS) {
-            items.add(2, toggle(R.drawable.ic_aim, "Crosshair", "crosshair") {
-                actions.open(ToolsActivity.CROSSHAIR)
-            })
-        }
-        if (device.hasWifi) {
-            items.add(tile(R.drawable.ic_wifi, "Wi-Fi", wifiOn) { actions.toggleWifi() })
-        }
-        if (device.hasBluetooth) {
-            items.add(tile(R.drawable.ic_bt, "Bluetooth", bluetoothOn) { actions.toggleBluetooth() })
-        }
-        items.add(tile(R.drawable.ic_net, "Server ping", false) { actions.open(ToolsActivity.SERVER) })
-        items.add(tile(R.drawable.ic_broom, "Kecualikan", false) { actions.open(ToolsActivity.EXCLUDE) })
-        grid(parent, items)
-    }
-
-    private fun screenTab(parent: LinearLayout) {
-        val scroll = ScrollView(context)
-        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(text("Kecerahan", 11f, GREY))
-        val brightness = booster.brightness.takeIf { it >= 0 }
-            ?: Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
-        column.addView(slider("Kecerahan", 255, brightness) {
-            booster.brightness = maxOf(it, 5)
-            booster.prefs.edit().putBoolean("brightness", true).apply()
-            changed()
-        }, LinearLayout.LayoutParams(-1, dp(36)))
-        column.addView(text("Volume media", 11f, GREY))
-        val stream = AudioManager.STREAM_MUSIC
-        column.addView(
-            slider("Volume", audio.getStreamMaxVolume(stream), audio.getStreamVolume(stream)) {
-                audio.setStreamVolume(stream, it, 0)
-            },
-            LinearLayout.LayoutParams(-1, dp(36)),
-        )
-        val tiles = listOf(
-            toggle(R.drawable.ic_sun, "Kunci terang", "brightness"),
-            toggle(R.drawable.ic_rot, "Kunci rotasi", "rotation"),
-            toggle(R.drawable.ic_on, "Layar nyala", "awake"),
-            toggle(R.drawable.ic_eye, "Filter mata", "eye"),
-        )
-        for (pair in tiles.chunked(2)) {
-            val line = LinearLayout(context)
-            pair.forEach {
-                line.addView(it, LinearLayout.LayoutParams(0, dp(62), 1f).apply { margin(dp(2)) })
-            }
-            column.addView(line)
-        }
-        scroll.addView(column)
-        parent.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-    }
-
     private fun changed() {
         actions.changed()
-        bodyRefresh?.invoke()
-    }
-
-    private fun cycle(key: String, options: List<Int>, fallback: Int) {
-        val current = booster.prefs.getInt(key, fallback)
-        booster.prefs.edit().putInt(key, options[(options.indexOf(current) + 1) % options.size]).apply()
         bodyRefresh?.invoke()
     }
 
@@ -573,36 +466,9 @@ class OverlayPanel(
         handler.postDelayed({ if (isOpen) action() }, 90)
     }
 
-    private fun slider(label: String, maximum: Int, current: Int, onDone: (Int) -> Unit) =
-        SeekBar(context).apply {
-            max = maximum
-            progress = current
-            contentDescription = label
-            progressTintList = ColorStateList.valueOf(RED)
-            thumbTintList = ColorStateList.valueOf(Color.WHITE)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) = Unit
-                override fun onStartTrackingTouch(bar: SeekBar) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar) = onDone(bar.progress)
-            })
-        }
-
-    // ---- Lapisan tambahan: crosshair, filter mata, mini FPS ----
+    // ---- Monitor kecil (FPS, CPU, RAM, suhu) ----
 
     private fun updateExtras() {
-        crosshair?.let { windows.removeView(it) }
-        crosshair = null
-        if (booster.flag("crosshair") && category == Category.FPS) addCrosshair()
-
-        if (booster.flag("eye") && filter == null) {
-            val shade = View(context).apply { setBackgroundColor(Color.argb(55, 255, 140, 0)) }
-            addPassive(shade, -1, -1, Gravity.CENTER, 0.8f)
-            filter = shade
-        } else if (!booster.flag("eye")) {
-            filter?.let { windows.removeView(it) }
-            filter = null
-        }
-
         if (booster.flag("mini") && mini == null) {
             val label = text("-- FPS", 10f, Color.WHITE).apply {
                 background = box(PANEL, 4)
@@ -621,34 +487,6 @@ class OverlayPanel(
         }
     }
 
-    private fun addCrosshair() {
-        val colors = listOf(RED, Color.GREEN, Color.CYAN, Color.YELLOW)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = colors[booster.prefs.getInt("cross_color", 0) % colors.size]
-            strokeWidth = dp(2).toFloat()
-            strokeCap = Paint.Cap.ROUND
-        }
-        val strokes = decodeStrokes(booster.prefs.getString("cross_draw", "")!!)
-        val mark = object : View(context) {
-            override fun onDraw(canvas: Canvas) {
-                if (strokes.isNotEmpty()) {
-                    drawStrokes(canvas, strokes, width.toFloat(), paint)
-                    return
-                }
-                val x = width / 2f
-                val y = height / 2f
-                val arm = dp(12).toFloat()
-                val gap = dp(3).toFloat()
-                canvas.drawLine(x - arm, y, x - gap, y, paint)
-                canvas.drawLine(x + gap, y, x + arm, y, paint)
-                canvas.drawLine(x, y - arm, x, y - gap, paint)
-                canvas.drawLine(x, y + gap, x, y + arm, paint)
-            }
-        }
-        addPassive(mark, dp(44), dp(44), Gravity.CENTER, 0.8f)
-        crosshair = mark
-    }
-
     private fun updateMini() {
         val label = mini ?: return
         val memory = ActivityManager.MemoryInfo()
@@ -661,16 +499,6 @@ class OverlayPanel(
         parts.add("%.0f°".format(temperature()))
         parts.add("BAT $level%")
         label.text = parts.joinToString("  ")
-    }
-
-    private fun storagePercent(): Long {
-        val now = SystemClock.elapsedRealtime()
-        if (now - storageAt > 10_000) {
-            storageAt = now
-            val disk = StatFs(Environment.getDataDirectory().path)
-            storageValue = (disk.totalBytes - disk.availableBytes) * 100 / disk.totalBytes
-        }
-        return storageValue
     }
 
     private fun jitterMs(): Int? {
@@ -753,7 +581,7 @@ class OverlayPanel(
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
     private companion object {
-        val LOCAL_KEYS = setOf("crosshair", "eye", "mini", "heat", "break", "cache", "kill", "profile", "lowbat", "ramguard", "dexopt")
+        val LOCAL_KEYS = setOf("mini", "cache", "kill", "ramguard", "dexopt")
         val RED = Color.parseColor("#FF2337")
         val ACTIVE = Color.parseColor("#8B0B1B")
         val GLOW = Color.parseColor("#FF6673")

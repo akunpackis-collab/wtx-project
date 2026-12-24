@@ -22,37 +22,29 @@ Setelah reboot, Shizuku harus dimulai lagi. Di Xiaomi/POCO aktifkan juga
 "USB debugging (Security settings)".
 
 ## Pakai
-1. Buka Game Booster sekali, setujui dialog Shizuku. Setelah itu tidak ada tampilan app lagi.
-2. SEBELUM membuka game: tarik notifikasi, pilih "Pengecualian", centang aplikasi yang tidak boleh ditutup.
-3. Buka game; boost berjalan otomatis. Buka panel: geser ke atas dari tepi bawah layar
-   (atau ketuk garis merah kecil di sana). Landscape: dua sayap (status di kiri, tombol di kanan).
-4. Tambah/hapus game: notifikasi > "Kelola game".
-5. Saat game ditutup, semua setelan sementara dikembalikan otomatis.
+1. Buka Game Booster sekali, setujui dialog Shizuku, lalu aktifkan izin "Tampil di atas aplikasi lain".
+2. SEBELUM membuka game: buka panel, ketuk "Kecualikan", centang aplikasi yang tidak boleh ditutup.
+3. Buka game; boost berjalan otomatis dan dikembalikan saat game ditutup.
+4. Panel: geser strip merah di tepi KIRI layar ke kanan (atau ketuk strip).
+5. Tambah/hapus game: notifikasi > "Kelola game".
 
-## Isi panel (geser dari tepi bawah layar)
+## Isi panel (hanya yang berhubungan dengan performa)
 - TURBO: mode HEMAT/SEIMBANG/PERFORMA, batas FPS (sesuai Hz layar), ping boost,
-  prioritas, auto cache, tutup paksa, mini monitor, profil game, Jaga RAM,
-  Optimasi game, Kunci Hz (hanya HP di atas 60 Hz), RAM Boost manual.
-- ALAT: screenshot, rekam, crosshair (hanya game FPS), senyap, blok popup,
-  alarm suhu, alarm baterai, rehat, riwayat, Wi-Fi, Bluetooth, server ping, kecualikan.
-- LAYAR: kecerahan, volume, kunci terang, kunci rotasi, layar nyala, filter mata.
-- SISTEM: animasi 0, matikan scan, driver GPU, Wi-Fi cepat, getar/suara sentuh off,
-  hemat daya off, adaptive battery off, night light off (hanya yang didukung HP).
-- Panel kiri: RAM, baterai, suhu, ping, CPU, disk, jitter, packet loss.
+  prioritas, auto cache, tutup paksa, monitor FPS kecil, profil per game, Jaga RAM,
+  Optimasi game, Kunci Hz (HP di atas 60 Hz), RAM Boost manual, Kecualikan.
+- SISTEM: animasi 0, senyap, blok popup, matikan scan Wi-Fi/BLE, serta (hanya jika HP
+  mendukung) driver GPU, Wi-Fi cepat, hemat daya off, adaptive battery off.
+- Panel kiri (layar landscape): RAM, baterai, suhu, ping, CPU, FPS, jitter, packet loss.
 
-## Baru di versi 13
-- Panel jauh lebih ringan: tombol dan tab diganti di tempat, tanpa membangun ulang jendela.
-- Tampilan: gradasi tombol, sudut miring, lencana BOOST AKTIF.
-- Jaga RAM: tiap ~1 menit, jika RAM bebas < 600 MB, aplikasi latar ditutup lagi.
-- Optimasi game: `cmd package compile -m speed-profile` (maks seminggu sekali per game).
-- Jitter dan packet loss dari 20 sampel ping terakhir.
-- Alarm baterai (<=15% dan tidak mengisi). Adaptive battery off (jika HP punya).
+## Cara kerjanya (dibuat hemat)
+- Boost dikirim sekali saat game dibuka; tutup paksa + hapus cache sekali saat itu juga.
+- Jaga RAM hanya bertindak jika RAM bebas < 600 MB (dicek tiap ~1 menit).
+- FPS, CPU, ping hanya diukur saat panel terbuka atau monitor kecil aktif.
+- Semua setelan yang diubah dicadangkan sekali lalu dipulihkan saat game ditutup.
 
-## Ringan
-- Rust tidak dipakai: bagian yang berat adalah memanggil perintah shell (dumpsys, settings),
-  bukan bahasa pemrogramannya. Jadi yang dikurangi adalah jumlah panggilan:
-  FPS tiap 2 detik dengan satu proses (bukan tiga per detik), CPU tiap 3 detik,
-  ping dan status Wi-Fi/Bluetooth/rekam tiap 4 detik, semuanya hanya saat panel/mini terlihat.
+## Dihapus di v14
+Rekam layar, screenshot, crosshair, filter mata, alarm suhu/baterai/rehat, riwayat,
+kontrol Wi-Fi/Bluetooth, kecerahan/volume/rotasi, server ping, getar/suara sentuh/night light.
 
 ## Yang perlu diketahui
 - Tutup paksa: app yang dihentikan tidak mengirim notifikasi/alarm sampai dibuka lagi. App yang tampil,

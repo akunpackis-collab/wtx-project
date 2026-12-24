@@ -45,14 +45,6 @@ class BoosterService : Service() {
     private var usageSince = 0L
     private var status = ""
     private var ticks = 0
-    private var fpsSum = 0.0
-    private var fpsCount = 0
-    private var maxTemp = 0f
-    private var startBattery = 0
-    private var hotWarned = false
-    private var lowBatteryWarned = false
-    private var gameStarted = 0L
-    private var nextBreak = 0L
     @Volatile private var suppressed = false
     private var dialogOpen = false
 
@@ -127,32 +119,6 @@ class BoosterService : Service() {
             worker.post { applyActive() }
         }
 
-        override fun screenshot() = takeScreenshot()
-
-        override fun toggleRecording() {
-            panel.hide()
-            background {
-                if (booster.isRecording()) {
-                    booster.stopRecording()
-                    notifyUser("Rekaman tersimpan di Pictures/GameBooster")
-                } else {
-                    booster.startRecording()
-                    notifyUser("Merekam (maks 3 menit, tanpa suara)")
-                }
-                refreshStates()
-            }
-        }
-
-        override fun toggleWifi() = background {
-            booster.setWifi(!booster.wifiOn())
-            io.postDelayed({ safely { refreshStates() } }, 1500)
-        }
-
-        override fun toggleBluetooth() = background {
-            booster.setBluetooth(!booster.bluetoothOn())
-            io.postDelayed({ safely { refreshStates() } }, 1500)
-        }
-
         override fun open(page: String) {
             panel.hide()
             startActivity(
@@ -187,18 +153,6 @@ class BoosterService : Service() {
         main.post { toast(message) }
     }
 
-    private fun refreshStates() {
-        val (wifi, bluetooth, recording) = booster.states()
-        main.post {
-            val changed = wifi != panel.wifiOn || bluetooth != panel.bluetoothOn ||
-                recording != panel.recording
-            panel.wifiOn = wifi
-            panel.bluetoothOn = bluetooth
-            panel.recording = recording
-            if (changed) panel.refresh()
-        }
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) stopSelf()
         return START_STICKY
@@ -227,7 +181,7 @@ class BoosterService : Service() {
             endSession()
             if (game != null) startGame(game)
         } else if (game != null && !suppressed) {
-            // Setelah dialog ditutup, gambar ulang agar crosshair baru terpakai.
+            // Setelah dialog ditutup, gambar ulang panelnya.
             val redraw = dialogOpen
             dialogOpen = false
             main.post {
@@ -238,17 +192,12 @@ class BoosterService : Service() {
         if (activeGame == null) return
         ticks++
         updateFps()
-        maxTemp = maxOf(maxTemp, panel.temperature())
         updateCpu()
-        checkHeat()
-        checkBreak()
-        checkBattery()
         guardRam()
         if (ticks % 4 == 0 && panel.isOpen) {
             background {
                 val value = booster.ping()
                 main.post { panel.ping = value }
-                refreshStates()
             }
         }
     }
@@ -256,16 +205,9 @@ class BoosterService : Service() {
     private fun startGame(game: String) {
         activeGame = game
         booster.game = game
-        gameStarted = SystemClock.elapsedRealtime()
-        fpsSum = 0.0
-        fpsCount = 0
-        maxTemp = 0f
-        startBattery = batteryLevel()
-        nextBreak = gameStarted + breakMillis()
         applyActive()
         main.post {
             panel.game = label(game)
-            panel.category = Category.of(game)
             panel.startSession()
             if (Settings.canDrawOverlays(this)) panel.show()
             toast("BOOST ${booster.mode.label}: ${label(game)}")
@@ -306,10 +248,6 @@ class BoosterService : Service() {
         return info.availMem / 1_048_576L
     }
 
-    private fun batteryLevel(): Int =
-        registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            ?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
-
     /** Tutup app latar + bersihkan cache (game aktif dilewati), lalu laporkan hasil nyata. */
     private fun ramBoost() {
         val game = activeGame ?: ""
@@ -330,24 +268,12 @@ class BoosterService : Service() {
     }
 
     private fun endSession() {
-        val previous = activeGame ?: return
+        if (activeGame == null) return
         activeGame = null
         fps.stop()
-        booster.stopRecording()
         booster.restore()
         booster.game = null
-        saveHistory(previous, (SystemClock.elapsedRealtime() - gameStarted) / 1000)
         main.post { panel.hide() }
-    }
-
-    private fun saveHistory(game: String, seconds: Long) {
-        val avg = if (fpsCount > 0) "%.0f".format(fpsSum / fpsCount) else "-"
-        val used = maxOf(startBattery - batteryLevel(), 0)
-        val entry = "${System.currentTimeMillis()}|${label(game).replace('|', ' ')}|$seconds|$avg|%.0f|$used".format(maxTemp)
-        val old = booster.prefs.getString("history", "")!!.lines().filter { it.isNotBlank() }
-        booster.prefs.edit()
-            .putString("history", (listOf(entry) + old).take(20).joinToString("\n"))
-            .apply()
     }
 
     private fun applyActive() {
@@ -366,10 +292,6 @@ class BoosterService : Service() {
         // Baca tiap 2 detik: dumpsys SurfaceFlinger cukup berat untuk dipanggil terus.
         if (ticks % 2 != 0) return
         val value = fps.read(game)
-        if (value != null) {
-            fpsSum += value
-            fpsCount++
-        }
         main.post { panel.fps = value }
     }
 
@@ -378,18 +300,6 @@ class BoosterService : Service() {
         if (ticks % 3 != 0 || (!panel.isOpen && !booster.flag("mini"))) return
         val value = booster.cpuPercent()
         main.post { panel.cpu = value }
-    }
-
-    private fun checkHeat() {
-        if (!booster.flag("heat")) return
-        val limit = booster.prefs.getInt("heat_limit", 43)
-        val temperature = panel.temperature()
-        if (temperature >= limit && !hotWarned) {
-            hotWarned = true
-            notifyUser("Baterai panas: $temperature°C. Istirahat dulu.")
-        } else if (temperature < limit - 2) {
-            hotWarned = false
-        }
     }
 
     /** Tiap ~1 menit: jika RAM bebas tipis, bersihkan latar lagi supaya game tidak dimatikan sistem. */
@@ -403,40 +313,6 @@ class BoosterService : Service() {
             booster.clearCaches(game)
             notifyUser("Jaga RAM: bebas $before → ${availableMb()} MB")
         }
-    }
-
-    private fun checkBattery() {
-        if (!booster.flag("lowbat")) return
-        val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
-        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 100)
-        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, 0)
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-        if (level <= 15 && !charging && !lowBatteryWarned) {
-            lowBatteryWarned = true
-            notifyUser("Baterai tinggal $level%. Colok charger.")
-        } else if (level > 20 || charging) {
-            lowBatteryWarned = false
-        }
-    }
-
-    private fun breakMillis() = booster.prefs.getInt("break_min", 60) * 60_000L
-
-    private fun checkBreak() {
-        if (!booster.flag("break") || SystemClock.elapsedRealtime() < nextBreak) return
-        nextBreak = SystemClock.elapsedRealtime() + breakMillis()
-        notifyUser("Sudah lama bermain. Istirahatkan mata sebentar.")
-    }
-
-    /** Sembunyikan overlay dulu supaya tidak ikut terfoto. */
-    private fun takeScreenshot() {
-        suppressed = true
-        panel.hide()
-        io.postDelayed({
-            var ok = false
-            safely { ok = booster.screenshot() }
-            suppressed = false
-            notifyUser(if (ok) "Tersimpan di Pictures/GameBooster" else "Screenshot gagal")
-        }, 400)
     }
 
     private fun setStatus(text: String) {
